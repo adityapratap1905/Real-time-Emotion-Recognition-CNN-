@@ -14,22 +14,26 @@
 </head>
 <body>
   <div class="app-shell">
-    <aside class="sidebar">
-      <a class="brand" href="#" aria-label="Visage home"><span class="brand-mark"><i></i><i></i><i></i></span><span>visage<span class="brand-dot">.</span></span></a>
+    <aside class="sidebar" id="sidebar">
+      <button class="sidebar-close" id="sidebar-close" type="button" aria-label="Close menu">×</button>
+      <div class="sidebar-header"><a class="brand" href="#" aria-label="Visage home"><span class="brand-mark"><i></i><i></i><i></i></span><span>visage<span class="brand-dot">.</span></span></a><button class="menu-toggle menu-toggle-sidebar" type="button" aria-label="Collapse sidebar" aria-controls="sidebar" aria-expanded="true"><img src="/assets/menu.svg" alt="" aria-hidden="true"></button></div>
       <div class="side-label">WORKSPACE</div>
-      <nav><a class="nav-item active" href="#face-mode" data-mode-link="face"><span class="nav-icon">◉</span> Face camera <span class="nav-indicator"></span></a><a class="nav-item" href="#text-mode" data-mode-link="text"><span class="nav-icon">✿</span> Text</a><a class="nav-item" href="#speech-mode" data-mode-link="speech"><span class="nav-icon">♫</span> Speech</a><a class="nav-item" href="#about"><span class="nav-icon">♡</span> A gentle reminder</a></nav>
+      <nav><a class="nav-item active" href="#face-mode" data-mode-link="face"><span class="nav-icon">◉</span> Face camera <span class="nav-indicator"></span></a><a class="nav-item" href="#text-mode" data-mode-link="text"><span class="nav-icon">✿</span> Text</a><a class="nav-item" href="#speech-mode" data-mode-link="speech"><span class="nav-icon">♫</span> Speech</a><a class="nav-item" href="#combined-mode" data-mode-link="combined"><span class="nav-icon">◎</span> Face + voice</a><a class="nav-item" href="#about" data-about-link><span class="nav-icon">♡</span> About</a></nav>
       <div class="sidebar-bottom"><div class="model-card"><span class="model-icon">✳</span><div><b id="model-card-title">Local emotion models</b><small id="model-status">Checking local service…</small></div><span class="model-dot" id="model-dot"></span></div><p class="side-foot">Each model reads a different kind of expression cue.<br>Results are estimates, not facts.</p></div>
     </aside>
 
     <main id="studio">
-      <header class="topbar"><div class="breadcrumb">Workspace <span>/</span> <b id="breadcrumb-current">Face studio</b></div><div class="top-right"><span class="privacy"><span></span><b id="privacy-label">LOCAL ANALYSIS</b></span><button class="avatar" aria-label="Account">V</button></div></header>
+      <header class="topbar"><button class="menu-toggle menu-toggle-mobile" id="menu-toggle" type="button" aria-label="Collapse sidebar" aria-controls="sidebar" aria-expanded="true"><img src="/assets/menu.svg" alt="" aria-hidden="true"></button><div class="breadcrumb">Workspace <span>/</span> <b id="breadcrumb-current">Face studio</b></div><div class="top-right"><span class="privacy"><span></span><b id="privacy-label">LOCAL ANALYSIS</b></span><button class="avatar" aria-label="Account">V</button></div></header>
+      <div id="workspace-content">
       <section class="intro"><div class="hero-copy"><div class="eyebrow"><span class="eyebrow-line"></span><span id="hero-eyebrow">YOUR LITTLE EXPRESSION STUDIO</span></div><h1 id="hero-title">Curious about expressions?<br><em>Let’s take a little look.</em></h1><p id="hero-description">Settle in, turn on your camera, and explore what the model notices.</p></div><div class="hero-art" aria-hidden="true"><img class="hero-cat" src="/assets/cat-face.svg" alt=""><img class="hero-blossom" src="/assets/cherry-blossom.svg" alt=""><img class="hero-bubble" src="/assets/speech-balloon.svg" alt=""></div><div class="session-pill"><span class="pulse"></span><span id="session-label">SESSION IDLE</span></div></section>
 
       <section class="mode-switcher" role="tablist" aria-label="Choose an emotion input">
         <button class="mode-tab active" type="button" role="tab" aria-selected="true" aria-controls="face-mode" data-mode="face"><span class="mode-tab-icon"><img src="/assets/camera.svg" alt=""></span><span class="mode-tab-copy"><b>Face</b><small>LIVE CAMERA</small></span><span class="mode-tab-sparkle"><img src="/assets/cherry-blossom.svg" alt=""></span></button>
         <button class="mode-tab" type="button" role="tab" aria-selected="false" aria-controls="text-speech-mode" data-mode="text"><span class="mode-tab-icon text-mode-icon"><img src="/assets/memo.svg" alt=""></span><span class="mode-tab-copy"><b>Text</b><small>WORDS</small></span><span class="mode-tab-sparkle"><img src="/assets/cherry-blossom.svg" alt=""></span></button>
         <button class="mode-tab" type="button" role="tab" aria-selected="false" aria-controls="text-speech-mode" data-mode="speech"><span class="mode-tab-icon speech-mode-icon"><img src="/assets/musical-note.svg" alt=""></span><span class="mode-tab-copy"><b>Speech</b><small>VOICE</small></span><span class="mode-tab-sparkle"><img src="/assets/cherry-blossom.svg" alt=""></span></button>
+        <button class="mode-tab" type="button" role="tab" aria-selected="false" aria-controls="face-mode text-speech-mode" data-mode="combined"><span class="mode-tab-icon combined-mode-icon"><img src="/assets/camera.svg" alt=""><img src="/assets/musical-note.svg" alt=""></span><span class="mode-tab-copy"><b>Together</b><small>FACE + VOICE</small></span><span class="mode-tab-sparkle"><img src="/assets/cherry-blossom.svg" alt=""></span></button>
       </section>
+      <section class="combined-readout panel" id="combined-readout" aria-live="polite" hidden><div class="combined-readout-head"><span class="section-kicker">FACE + VOICE CHECK-IN</span><span class="combined-live-dot"></span></div><h3 id="combined-title">Waiting for both inputs</h3><p id="combined-description">Start the camera, record a voice clip, then analyze the recording to compare the models’ leading labels.</p><div class="combined-cues"><span id="combined-face-cue">Face: waiting</span><span id="combined-voice-cue">Voice: waiting</span></div><small>Separate model outputs are compared by their top shared label. Scores are not blended.</small></section>
 
       <section class="workspace-grid mode-panel" id="face-mode" role="tabpanel">
         <div class="camera-panel panel">
@@ -68,10 +72,21 @@
           </article>
         </div>
       </section>
-      <section class="notice" id="about"><span class="notice-icon">♡</span><div><b>A gentle reminder</b><span>Expressions are not emotions. This model spots visual patterns and can be wrong; it cannot tell us how someone truly feels.</span></div><span class="notice-tag">A LITTLE CARE GOES A LONG WAY</span></section>
-      <footer><span>VISAGE <i>·</i> EXPRESSION STUDIO</span><span>ARTWORK BY <a href="https://openmoji.org/" target="_blank" rel="noreferrer">OPENMOJI</a> · CC BY-SA 4.0</span></footer>
+      <section class="notice"><span class="notice-icon">♡</span><div><b>A gentle reminder</b><span>Expressions are not emotions. This model spots visual patterns and can be wrong; it cannot tell us how someone truly feels.</span></div><span class="notice-tag">A LITTLE CARE GOES A LONG WAY</span></section>
+      </div>
+      <section class="about-page" id="about-page" aria-labelledby="about-title" hidden>
+        <header class="about-intro"><div class="eyebrow"><span class="eyebrow-line"></span><span>GET TO KNOW THE STUDIO</span></div><h1 id="about-title">About Visage<br><em>Three ways to read expression.</em></h1><p>Visage explores visual, written, and vocal patterns with three separate emotion classifiers. Their results are estimates, not a measure of what someone truly feels.</p></header>
+        <div class="about-models" aria-label="The three input modes">
+          <article class="about-model-card face-about"><span class="about-kicker">01 / FACE</span><h2>Visual patterns</h2><p>The camera mode finds the largest face in a frame and analyzes its expression patterns.</p><dl><div><dt>Model</dt><dd>Emotion CNN · <code>model.h5</code></dd></div><div><dt>Input</dt><dd>48 × 48 grayscale face crop</dd></div><div><dt>Labels</dt><dd>Seven expression classes</dd></div></dl></article>
+          <article class="about-model-card text-about"><span class="about-kicker">02 / TEXT</span><h2>Written language</h2><p>The text mode estimates emotion labels from English text you choose to submit.</p><dl><div><dt>Model</dt><dd><code>j-hartmann/emotion-english-distilroberta-base</code></dd></div><div><dt>Input</dt><dd>Up to 2,000 characters</dd></div><div><dt>Labels</dt><dd>Seven emotion classes</dd></div></dl></article>
+          <article class="about-model-card speech-about"><span class="about-kicker">03 / SPEECH</span><h2>Vocal sound</h2><p>The speech mode reads acoustic cues in a short recording; it analyzes vocal sound, not the words spoken.</p><dl><div><dt>Model</dt><dd><code>superb/wav2vec2-base-superb-er</code></dd></div><div><dt>Input</dt><dd>0.5–30 seconds · 16 kHz mono</dd></div><div><dt>Labels</dt><dd>Four English speech classes</dd></div></dl></article>
+        </div>
+        <section class="about-privacy"><div><span class="about-kicker">PRIVACY & LIMITS</span><h2>Your inputs stay with your local service</h2><p>Camera frames, text, and audio are sent to the local server for inference; this app does not store them. Text and speech model weights download from Hugging Face on first use and are cached locally. The three models use different labels and score scales, so their scores should not be compared directly.</p></div><a href="#face-mode" class="about-return" data-mode-link="face">Back to the studio <span>→</span></a></section>
+      </section>
+      <footer><span>VISAGE <i>·</i> EXPRESSION STUDIO</span><span>ARTWORK BY <a href="https://openmoji.org/" target="_blank" rel="noreferrer">OPENMOJI</a> · <a href="https://github.com/lucide-icons/lucide" target="_blank" rel="noreferrer">LUCIDE</a> · CC BY-SA 4.0 / ISC</span></footer>
     </main>
   </div>
+  <button class="menu-backdrop" id="menu-backdrop" type="button" tabindex="-1" aria-label="Close menu" hidden></button>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

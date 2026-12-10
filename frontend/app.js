@@ -12,6 +12,9 @@ let toastTimer;
 let analysisTimer = null;
 let analysisInProgress = false;
 let modelErrorNotified = false;
+let latestFacePrediction = null;
+let latestSpeechPrediction = null;
+let capturedFacePrediction = null;
 
 async function checkModelService() {
   const status = document.querySelector('#model-status');
@@ -103,6 +106,10 @@ function stopCamera() {
   analyzeButton.innerHTML = '<span>✳</span> Analyze frame';
   analyzeButton.disabled = true;
   setWaiting('Camera paused', 'Start the camera and live analysis will begin automatically.');
+  if (activeMode === 'combined') {
+    latestFacePrediction = null;
+    updateCombinedReadout();
+  }
 }
 
 async function runAnalysis() {
@@ -126,6 +133,10 @@ async function runAnalysis() {
     });
     const result = await response.json();
     if (response.status === 422) {
+      if (activeMode === 'combined') {
+        latestFacePrediction = null;
+        updateCombinedReadout();
+      }
       setWaiting('No face detected', 'Face the camera and try moving into brighter light.');
       return;
     }
@@ -134,6 +145,10 @@ async function runAnalysis() {
     showResult(result);
     modelErrorNotified = false;
   } catch (error) {
+    if (activeMode === 'combined') {
+      latestFacePrediction = null;
+      updateCombinedReadout();
+    }
     setWaiting('Analysis unavailable', 'Check that the local emotion model service is running.');
     if (!modelErrorNotified) {
       const message = error instanceof TypeError
@@ -160,6 +175,8 @@ function showResult(result) {
   if (validEntries.length === 0) throw new Error('The model returned no valid emotion scores.');
   const sorted = validEntries.sort((a, b) => Number(b[1]) - Number(a[1]));
   const [label, value] = sorted[0];
+  latestFacePrediction = getTopPrediction(result);
+  if (activeMode === 'combined') updateCombinedReadout();
   const toPercent = score => Math.max(0, Math.min(100, Number(score) <= 1 ? Number(score) * 100 : Number(score)));
   const confidence = toPercent(value);
   document.querySelector('#result-empty').hidden = true;
@@ -172,6 +189,55 @@ function showResult(result) {
     const percent = toPercent(score);
     return `<div class="score-row ${index === 0 ? 'top' : ''}"><span>${name}</span><div class="score-track"><div class="score-fill" style="width:${percent}%"></div></div><span class="score-value">${percent.toFixed(1)}%</span></div>`;
   }).join('');
+}
+
+function getTopPrediction(result) {
+  const entry = Object.entries(result.scores ?? {})
+    .filter(([label, score]) => typeof label === 'string' && Number.isFinite(Number(score)))
+    .sort((a, b) => Number(b[1]) - Number(a[1]))[0];
+  if (!entry) return null;
+  const raw = entry[0].replaceAll('_', ' ').trim();
+  const key = raw.toLowerCase();
+  const display = {
+    ang: 'Angry', anger: 'Angry', angry: 'Angry',
+    hap: 'Happy', happy: 'Happy', happiness: 'Happy',
+    neu: 'Neutral', neutral: 'Neutral',
+    sad: 'Sad', sadness: 'Sad',
+  }[key] ?? `${raw.charAt(0).toUpperCase()}${raw.slice(1)}`;
+  const comparable = {
+    ang: 'angry', anger: 'angry', angry: 'angry',
+    hap: 'happy', happy: 'happy', happiness: 'happy',
+    neu: 'neutral', neutral: 'neutral',
+    sad: 'sad', sadness: 'sad',
+  }[key] ?? null;
+  return { label: display, comparable };
+}
+
+function updateCombinedReadout() {
+  const face = capturedFacePrediction ?? latestFacePrediction;
+  const voice = latestSpeechPrediction;
+  const title = document.querySelector('#combined-title');
+  if (!title) return;
+  document.querySelector('#combined-face-cue').textContent = `Face: ${face?.label ?? 'waiting'}`;
+  document.querySelector('#combined-voice-cue').textContent = `Voice: ${voice?.label ?? 'waiting'}`;
+
+  if (!face || !voice) {
+    title.textContent = face ? 'Face readout ready' : voice ? 'Voice readout ready' : 'Waiting for both inputs';
+    document.querySelector('#combined-description').textContent = face
+      ? 'Face result is ready. Record or choose a voice clip and analyze it to compare the leading labels.'
+      : voice
+        ? 'Voice result is ready. Start the camera and wait for a face result to compare the leading labels.'
+        : 'Start the camera, record a voice clip, then analyze the recording to compare the models’ leading labels.';
+    return;
+  }
+
+  if (face.comparable && face.comparable === voice.comparable) {
+    title.textContent = `Both models selected ${face.label}.`;
+    document.querySelector('#combined-description').textContent = 'The face and voice models share the same top label for these inputs. This is model agreement, not a measurement of someone’s emotional state.';
+  } else {
+    title.textContent = 'The models selected different top labels.';
+    document.querySelector('#combined-description').textContent = `Face selected ${face.label}; voice selected ${voice.label}. The models use different training data and label sets, so their scores are kept separate.`;
+  }
 }
 
 startButton.addEventListener('click', () => stream ? stopCamera() : startCamera());
@@ -285,6 +351,8 @@ function releaseRecorderStream() {
 
 function setAudioSource(blob, name) {
   selectedAudio = blob;
+  latestSpeechPrediction = null;
+  capturedFacePrediction = activeMode === 'combined' ? latestFacePrediction : null;
   audioStatus.textContent = `${name} · ${(blob.size / 1024).toFixed(0)} KB`;
   speechAnalyzeButton.disabled = false;
   audioPreviewUrl && URL.revokeObjectURL(audioPreviewUrl);
@@ -292,6 +360,7 @@ function setAudioSource(blob, name) {
   audioPreview.src = audioPreviewUrl;
   audioPreview.hidden = false;
   document.querySelector('#speech-output').hidden = true;
+  updateCombinedReadout();
 }
 
 async function startRecording() {
@@ -397,6 +466,11 @@ async function audioBlobToWav16k(blob) {
 
 speechAnalyzeButton.addEventListener('click', async () => {
   if (!selectedAudio) return;
+  if (activeMode === 'combined') {
+    capturedFacePrediction ??= latestFacePrediction;
+    latestSpeechPrediction = null;
+    updateCombinedReadout();
+  }
   speechAnalyzeButton.disabled = true;
   const output = document.querySelector('#speech-output');
   output.hidden = false;
@@ -411,6 +485,8 @@ speechAnalyzeButton.addEventListener('click', async () => {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error ?? `Request failed (${response.status}).`);
+    latestSpeechPrediction = getTopPrediction(result);
+    updateCombinedReadout();
     renderModalityOutput(output, result);
   } catch (error) {
     output.textContent = error instanceof TypeError
@@ -432,6 +508,10 @@ const faceMode = document.querySelector('#face-mode');
 const textSpeechMode = document.querySelector('#text-speech-mode');
 const textCard = document.querySelector('#text-mode');
 const speechCard = document.querySelector('#speech-mode');
+const workspaceContent = document.querySelector('#workspace-content');
+const aboutPage = document.querySelector('#about-page');
+const aboutLink = document.querySelector('[data-about-link]');
+const combinedReadout = document.querySelector('#combined-readout');
 let activeMode = 'face';
 
 const modeCopy = {
@@ -459,30 +539,52 @@ const modeCopy = {
     breadcrumb: 'Voice studio',
     privacy: 'LOCAL ANALYSIS',
   },
+  combined: {
+    eyebrow: 'TWO SIGNALS, ONE SESSION',
+    title: 'Face + voice.<br><em>Read both side by side.</em>',
+    description: 'Keep the camera on, record a short voice clip, and compare the two model outputs.',
+    session: 'TOGETHER MODE',
+    breadcrumb: 'Face + voice',
+    privacy: 'LOCAL ANALYSIS',
+  },
 };
 
 function selectMode(mode, { updateUrl = true } = {}) {
   if (!modeCopy[mode]) return;
-  if (activeMode === 'face' && mode !== 'face' && stream) stopCamera();
-  if (activeMode === 'speech' && mode !== 'speech' && recorder?.state === 'recording') stopRecording();
+  if (['face', 'combined'].includes(activeMode) && !['face', 'combined'].includes(mode) && stream) stopCamera();
+  if (['speech', 'combined'].includes(activeMode) && !['speech', 'combined'].includes(mode) && recorder?.state === 'recording') stopRecording();
+  if (mode === 'combined' && activeMode !== 'combined') {
+    latestFacePrediction = null;
+    latestSpeechPrediction = null;
+    capturedFacePrediction = null;
+    document.querySelector('#speech-output').hidden = true;
+    setWaiting('Waiting for a combined sample', 'Start the camera to begin face analysis.');
+  }
   activeMode = mode;
-  faceMode.hidden = mode !== 'face';
-  textSpeechMode.hidden = mode === 'face';
+  workspaceContent.hidden = false;
+  workspaceContent.classList.toggle('combined-layout', mode === 'combined');
+  aboutPage.hidden = true;
+  faceMode.hidden = !['face', 'combined'].includes(mode);
+  textSpeechMode.hidden = !['text', 'speech', 'combined'].includes(mode);
   textCard.hidden = mode !== 'text';
-  speechCard.hidden = mode !== 'speech';
+  speechCard.hidden = !['speech', 'combined'].includes(mode);
+  combinedReadout.hidden = mode !== 'combined';
+  if (mode === 'combined') updateCombinedReadout();
 
   document.querySelector('#hero-eyebrow').textContent = modeCopy[mode].eyebrow;
   document.querySelector('#hero-title').innerHTML = modeCopy[mode].title;
   document.querySelector('#hero-description').textContent = modeCopy[mode].description;
-  document.querySelector('#modality-title').textContent = mode === 'text' ? 'Find a feeling in words' : 'Let your voice be heard';
-  document.querySelector('#modality-eyebrow').textContent = mode === 'text' ? 'TEXT MODEL · ENGLISH' : 'SPEECH MODEL · ENGLISH';
+  document.querySelector('#modality-title').textContent = mode === 'text' ? 'Find a feeling in words' : mode === 'combined' ? 'Add a voice sample' : 'Let your voice be heard';
+  document.querySelector('#modality-eyebrow').textContent = mode === 'text' ? 'TEXT MODEL · ENGLISH' : mode === 'combined' ? 'VOICE INPUT · ENGLISH' : 'SPEECH MODEL · ENGLISH';
   document.querySelector('#modality-description').textContent = mode === 'text'
     ? 'Write a short thought and let the text model explore its tone.'
-    : 'Record a short clip or choose an audio file. We analyze vocal sound, not the words.';
-  document.querySelector('#session-label').textContent = mode === 'face' && stream ? 'LIVE ANALYSIS' : modeCopy[mode].session;
+    : mode === 'combined'
+      ? 'Record a short clip while the camera is running, then analyze the voice to compare leading labels.'
+      : 'Record a short clip or choose an audio file. We analyze vocal sound, not the words.';
+  document.querySelector('#session-label').textContent = ['face', 'combined'].includes(mode) && stream ? 'LIVE ANALYSIS' : modeCopy[mode].session;
   document.querySelector('#breadcrumb-current').textContent = modeCopy[mode].breadcrumb;
   document.querySelector('#privacy-label').textContent = modeCopy[mode].privacy;
-  document.querySelector('.session-pill').classList.toggle('live', mode === 'face' && Boolean(stream));
+  document.querySelector('.session-pill').classList.toggle('live', ['face', 'combined'].includes(mode) && Boolean(stream));
 
   modeTabs.forEach(tab => {
     const selected = tab.dataset.mode === mode;
@@ -490,14 +592,35 @@ function selectMode(mode, { updateUrl = true } = {}) {
     tab.setAttribute('aria-selected', String(selected));
     tab.tabIndex = selected ? 0 : -1;
   });
-  document.querySelectorAll('[data-mode-link]').forEach(link => {
+  document.querySelectorAll('.nav-item[data-mode-link]').forEach(link => {
     const selected = link.dataset.modeLink === mode;
     link.classList.toggle('active', selected);
     const indicator = link.querySelector('.nav-indicator');
     if (indicator) indicator.remove();
     if (selected) link.insertAdjacentHTML('beforeend', '<span class="nav-indicator"></span>');
   });
+  aboutLink.classList.remove('active');
+  aboutLink.querySelector('.nav-indicator')?.remove();
   if (updateUrl) history.replaceState(null, '', `#${mode}-mode`);
+}
+
+function selectAbout({ updateUrl = true, closeMenu = true } = {}) {
+  if (stream) stopCamera();
+  if (recorder?.state === 'recording') stopRecording();
+  workspaceContent.hidden = true;
+  aboutPage.hidden = false;
+  document.querySelector('#breadcrumb-current').textContent = 'About Visage';
+  document.querySelector('#privacy-label').textContent = 'ABOUT THIS PROJECT';
+  document.querySelectorAll('.nav-item[data-mode-link]').forEach(link => {
+    link.classList.remove('active');
+    link.querySelector('.nav-indicator')?.remove();
+  });
+  aboutLink.classList.add('active');
+  if (!aboutLink.querySelector('.nav-indicator')) {
+    aboutLink.insertAdjacentHTML('beforeend', '<span class="nav-indicator"></span>');
+  }
+  if (updateUrl) history.replaceState(null, '', '#about');
+  if (closeMenu && window.matchMedia('(max-width: 800px)').matches) setMenuState(false);
 }
 
 modeTabs.forEach((tab, index) => {
@@ -516,10 +639,72 @@ document.querySelectorAll('[data-mode-link]').forEach(link => {
   link.addEventListener('click', event => {
     event.preventDefault();
     selectMode(link.dataset.modeLink);
+    if (window.matchMedia('(max-width: 800px)').matches) setMenuState(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 });
 
-const initialMode = window.location.hash === '#text-mode' ? 'text'
-  : window.location.hash === '#speech-mode' ? 'speech' : 'face';
+aboutLink.addEventListener('click', event => {
+  event.preventDefault();
+  selectAbout();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+
+const initialMode = window.location.hash === '#combined-mode' ? 'combined'
+  : window.location.hash === '#text-mode' ? 'text'
+    : window.location.hash === '#speech-mode' ? 'speech' : 'face';
 selectMode(initialMode, { updateUrl: false });
+if (window.location.hash === '#about') selectAbout({ updateUrl: false, closeMenu: false });
+
+const appShell = document.querySelector('.app-shell');
+const sidebar = document.querySelector('#sidebar');
+const menuToggles = [...document.querySelectorAll('.menu-toggle')];
+const mobileMenuToggle = document.querySelector('#menu-toggle');
+const sidebarClose = document.querySelector('#sidebar-close');
+const menuBackdrop = document.querySelector('#menu-backdrop');
+const isMobileLayout = () => window.matchMedia('(max-width: 800px)').matches;
+
+function setMenuState(open) {
+  if (isMobileLayout()) {
+    sidebar.classList.toggle('mobile-open', open);
+    appShell.classList.remove('sidebar-collapsed');
+    menuBackdrop.hidden = !open;
+  } else {
+    appShell.classList.toggle('sidebar-collapsed', !open);
+    sidebar.classList.remove('mobile-open');
+    menuBackdrop.hidden = true;
+  }
+  menuToggles.forEach(menuToggle => {
+    menuToggle.setAttribute('aria-expanded', String(open));
+    menuToggle.setAttribute('aria-label', isMobileLayout()
+    ? (open ? 'Close sidebar' : 'Open sidebar')
+    : (open ? 'Collapse sidebar' : 'Expand sidebar'));
+  });
+}
+
+menuToggles.forEach(menuToggle => menuToggle.addEventListener('click', () => {
+  const currentlyOpen = isMobileLayout()
+    ? sidebar.classList.contains('mobile-open')
+    : !appShell.classList.contains('sidebar-collapsed');
+  setMenuState(!currentlyOpen);
+}));
+
+menuBackdrop.addEventListener('click', () => {
+  setMenuState(false);
+  mobileMenuToggle.focus();
+});
+
+sidebarClose.addEventListener('click', () => {
+  setMenuState(false);
+  mobileMenuToggle.focus();
+});
+
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
+    setMenuState(false);
+    mobileMenuToggle.focus();
+  }
+});
+
+window.addEventListener('resize', () => setMenuState(!isMobileLayout()));
+setMenuState(!isMobileLayout());
